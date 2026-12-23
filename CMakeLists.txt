@@ -512,3 +512,7 @@ target_link_libraries(Throne PRIVATE
 )
 
 qt_finalize_executable(Throne)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    file(COPY amnezia DESTINATION "${CMAKE_BINARY_DIR}" PATTERN "__pycache__" EXCLUDE)
+endif()

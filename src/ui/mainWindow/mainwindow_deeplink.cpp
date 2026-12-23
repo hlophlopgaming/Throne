@@ -86,7 +86,7 @@ void MainWindow::importFromFiles(const QStringList &paths)
                 continue;
             }
             for (const QString &text : texts) {
-                MW_show_log("QR Code Result:\n" + text);
+                if (!text.trimmed().startsWith("vpn://")) MW_show_log("QR Code Result:\n" + text);
                 payloads << text.trimmed();
             }
             continue;
@@ -106,7 +106,7 @@ void MainWindow::importFromFiles(const QStringList &paths)
     // whether to make a subscription group out of it, which a batch cannot.
     QStringList batch;
     for (const QString &payload : payloads) {
-        if (payload.startsWith("http://") || payload.startsWith("https://")) {
+        if (payload.startsWith("vpn://") || payload.startsWith("http://") || payload.startsWith("https://")) {
             Subscription::groupUpdater->AsyncUpdate(payload);
         } else {
             batch << payload;

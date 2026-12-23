@@ -1,3 +1,4 @@
+#include "include/configs/sub/Amnezia.hpp"
 #include "include/configs/generate.h"
 #include "include/api/RPC.h"
 #include "include/configs/AutoSelectorPlan.h"
@@ -1334,6 +1335,21 @@ namespace Configs {
                     return ingressTag;
                 }
                 auto userXrayConfig = QString2QJsonObject(custom->config);
+                if (userXrayConfig.contains("amnezia")) {
+                    auto group = dataManager->groupsRepo->GetGroup(ents.last()->gid);
+                    const auto ref = userXrayConfig["amnezia"].toString();
+                    const auto country = userXrayConfig["country"].toString();
+                    if (!group || !ref.startsWith("amnezia-premium://") || group->url != ref || country.isEmpty()) {
+                        ctx.error = "Amnezia Premium: profile detached from subscription";
+                        return ingressTag;
+                    }
+                    userXrayConfig = Amnezia::request(ref, {{"country", country}, {"test", ctx.forTest}}, ctx.error);
+                    if (!ctx.error.isEmpty()) return ingressTag;
+                    if (userXrayConfig["outbounds"].toArray().isEmpty()) {
+                        ctx.error = "Amnezia Premium: invalid Xray response";
+                        return ingressTag;
+                    }
+                }
                 if (userXrayConfig.isEmpty()) {
                     ctx.error = "Custom Xray full config is not valid JSON";
                     return ingressTag;

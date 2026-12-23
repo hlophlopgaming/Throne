@@ -1,3 +1,4 @@
+#include "include/configs/sub/Amnezia.hpp"
 #include "include/database/entities/Profile.h"
 #include "include/global/HTTPRequestHelper.hpp"
 
@@ -772,6 +773,8 @@ namespace Subscription {
         auto content = str.trimmed();
         bool asURL = false;
         bool createNewGroup = false;
+        const bool premium = content.startsWith("vpn://");
+        const QString ref = premium ? Amnezia::reference(content) : content;
 
         if (_sub_gid < 0 && (content.startsWith("http://") || content.startsWith("https://"))) {
             auto items = QStringList{
@@ -793,6 +796,23 @@ namespace Subscription {
 
         runOnNewThread([=,this] {
             auto gid = _sub_gid;
+            if (premium && gid < 0) {
+                for (int id : Configs::dataManager->groupsRepo->GetGroupsTabOrder()) {
+                    auto group = Configs::dataManager->groupsRepo->GetGroup(id);
+                    if (group && group->url == ref) {
+                        gid = id;
+                        break;
+                    }
+                }
+                if (gid < 0) {
+                    auto group = Configs::GroupsRepo::NewGroup();
+                    group->name = "Amnezia Premium";
+                    group->url = ref;
+                    if (!Configs::dataManager->groupsRepo->AddGroup(group)) return;
+                    gid = group->id;
+                    MW_dialog_message(MwMessage::SubscriptionNewGroup, {});
+                }
+            }
             if (createNewGroup) {
                 auto group = Configs::GroupsRepo::NewGroup();
                 group->name = QUrl(str).host();
@@ -863,7 +883,36 @@ namespace Subscription {
         if (group != nullptr && group->archive) return;
 
         // 网络请求
-        if (asURL) {
+        if (content.startsWith("vpn://") || content.startsWith("amnezia-premium://")) {
+            if (!group) return;
+            const bool importing = content.startsWith("vpn://");
+            const auto ref = importing ? Amnezia::reference(content) : content;
+            if (group->url != ref) return;
+            MW_show_log("Amnezia Premium: loading VLESS locations...");
+            QString error;
+            QJsonObject request;
+            if (importing) request["key"] = content;
+            const auto locations = Amnezia::request(ref, request, error)["locations"].toArray();
+            for (const auto &location : locations) {
+                const auto c = location.toObject();
+                const auto code = c["code"].toString();
+                if (code.isEmpty()) continue;
+                auto ent = Configs::ProfilesRepo::NewProfile("custom");
+                auto custom = ent->Custom();
+                custom->type = Configs::Custom::CustomXrayFullConfig;
+                custom->name = c["flag"].toString() + " " + c["name"].toString() + " · " + code.toUpper();
+                custom->config = QJsonObject2QString({{"amnezia", ref}, {"country", code}}, false);
+                rawUpdater->updated_order += ent;
+            }
+            if (rawUpdater->updated_order.isEmpty()) {
+                if (error.isEmpty()) error = "Amnezia Premium: no VLESS locations returned.";
+                MW_show_log(error);
+                if (importing || showDiff) runOnUiThread([error] { MessageBoxWarning("Amnezia Premium", error); });
+                return;
+            }
+            if (group->url != ref) return;
+            content.clear();
+        } else if (asURL) {
             auto groupName = group == nullptr ? content : group->name;
             MW_show_log(">>>>>>>> " + QObject::tr("Requesting subscription: %1").arg(groupName));
 
@@ -930,7 +979,7 @@ namespace Subscription {
         }
 
         MW_show_log(">>>>>>>> " + QObject::tr("Processing subscription data..."));
-        rawUpdater->update(content);
+        if (!content.isEmpty()) rawUpdater->update(content);
         content.clear();
         Configs::dataManager->profilesRepo->AddProfileBatch(rawUpdater->updated_order, rawUpdater->gid_add_to);
         MW_show_log(">>>>>>>> " + QObject::tr("Process complete, applying..."));

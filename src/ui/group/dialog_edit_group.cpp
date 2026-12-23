@@ -1,7 +1,9 @@
+#include "include/configs/sub/Amnezia.hpp"
 #include "include/ui/group/dialog_edit_group.h"
 
 #include "include/ui/mainwindow_interface.h"
 
+#include "include/configs/sub/GroupUpdater.hpp"
 #include <QClipboard>
 #include <QHash>
 #include <QStringListModel>
@@ -27,6 +29,10 @@ DialogEditGroup::DialogEditGroup(const std::shared_ptr<Configs::Group> &ent, QWi
     ui->name->setText(ent->name);
     ui->auto_clear_unavailable->setChecked(ent->auto_clear_unavailable);
     ui->skip_auto_update->setChecked(ent->skip_auto_update);
+    ui->url->setPlaceholderText("https://…  /  Amnezia Premium vpn://…");
+    connect(ui->url, &QLineEdit::textChanged, this, [this](const QString &text) {
+        ui->url->setEchoMode(text.trimmed().startsWith("vpn://") ? QLineEdit::Password : QLineEdit::Normal);
+    });
     ui->url->setText(ent->url);
     ui->type->setCurrentIndex(ent->url.isEmpty() ? 0 : 1);
     ui->type->currentIndexChanged(ui->type->currentIndex());
@@ -217,7 +223,17 @@ void DialogEditGroup::accept() {
     }
     ent->name = ui->name->text();
     ent->auto_clear_unavailable = ui->auto_clear_unavailable->isChecked();
-    ent->url = ui->url->text();
+    const QString url = ui->url->text().trimmed();
+    if (url.startsWith("vpn://")) {
+        ent->url = Amnezia::reference(url);
+        if (ent->name.trimmed().isEmpty()) ent->name = "Amnezia Premium";
+        // The caller assigns the group id after the dialog returns.
+        QTimer::singleShot(0, Subscription::groupUpdater, [group = ent, url] {
+            if (group->id >= 0) Subscription::groupUpdater->AsyncUpdate(url, group->id);
+        });
+    } else {
+        ent->url = url;
+    }
     ent->skip_auto_update = ui->skip_auto_update->isChecked();
     ent->front_proxy_id = resolve_proxy_selection(ui->front_proxy, CACHE.front_proxy);
     ent->landing_proxy_id = resolve_proxy_selection(ui->landing_proxy, LANDING.landing_proxy);

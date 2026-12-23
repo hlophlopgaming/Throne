@@ -1,3 +1,5 @@
+**Linux fork** · [Импорт Amnezia Premium из vpn://](amnezia/README.md) · Ctrl+V
+
 # Throne (Formerly Nekoray)
 
 Qt based Desktop cross-platform GUI proxy utility, empowered by [Sing-box](https://github.com/SagerNet/sing-box)
